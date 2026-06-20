@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>URL Security Intelligence Engine</title>
+
+<style>
+body{
+    font-family: Arial;
+    background:#0f1115;
+    color:white;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    height:100vh;
+}
+
+.box{
+    width:700px;
+    background:#1a1d24;
+    padding:20px;
+    border-radius:10px;
+}
+
+input{
+    width:100%;
+    padding:10px;
+    border:none;
+    border-radius:6px;
+    margin-top:10px;
+}
+
+button{
+    width:100%;
+    padding:10px;
+    margin-top:10px;
+    border:none;
+    background:#4caf50;
+    color:white;
+    font-weight:bold;
+    cursor:pointer;
+}
+
+.bar{
+    height:16px;
+    background:#333;
+    border-radius:6px;
+    overflow:hidden;
+    margin-top:15px;
+}
+
+.fill{
+    height:100%;
+    width:0%;
+    background:green;
+    transition:0.3s;
+}
+
+canvas{
+    margin-top:15px;
+    background:#0d0f14;
+    border-radius:8px;
+}
+
+.log{
+    font-size:13px;
+    margin-top:10px;
+    color:#ccc;
+    line-height:1.4;
+}
+</style>
+</head>
+
+<body>
+
+<div class="box">
+
+<h3>URL Security Intelligence Engine</h3>
+
+<input id="url" placeholder="Enter URL">
+<button onclick="run()">Analyze</button>
+
+<div class="bar">
+<div id="fill" class="fill"></div>
+</div>
+
+<canvas id="graph" width="660" height="180"></canvas>
+
+<div id="out" class="log"></div>
+
+</div>
+
+<script>
+
+/* ---------------- TRUST LAYER ---------------- */
+
+function isTrusted(url){
+return /google\.com|youtube\.com|github\.com|microsoft\.com|wikipedia\.org/.test(url);
+}
+
+/* ---------------- FEATURES ---------------- */
+
+function features(url){
+url = url.toLowerCase();
+
+return {
+login: url.includes("login") ? 1 : 0,
+verify: url.includes("verify") ? 1 : 0,
+account: url.includes("account") ? 1 : 0,
+bank: url.includes("bank") ? 1 : 0,
+password: url.includes("password") ? 1 : 0,
+malware: /virus|trojan|crack|inject|payload|hack/.test(url) ? 1 : 0,
+structure: url.split(".").length >= 4 ? 1 : 0
+};
+}
+
+/* ---------------- MODEL ---------------- */
+
+function sigmoid(z){
+return 1/(1+Math.exp(-z));
+}
+
+function score(url){
+
+if(isTrusted(url)) return 0.05;
+
+let f = features(url);
+
+let z =
+-2 +
+f.login*0.3 +
+f.verify*0.3 +
+f.account*0.3 +
+f.bank*0.6 +
+f.password*0.5 +
+f.malware*0.9 +
+f.structure*0.2;
+
+return sigmoid(z);
+}
+
+/* ---------------- EXPLANATION ---------------- */
+
+function explain(f){
+let r=[];
+if(f.login) r.push("Login pattern detected");
+if(f.verify) r.push("Verification pattern detected");
+if(f.account) r.push("Account-related keyword detected");
+if(f.bank) r.push("Financial term detected");
+if(f.password) r.push("Credential risk detected");
+if(f.malware) r.push("Malware-related pattern detected");
+if(f.structure) r.push("Unusual domain structure detected");
+return r.length?r:["No suspicious signals detected"];
+}
+
+/* ---------------- CONFIDENCE ---------------- */
+
+function confidence(p){
+return Math.max(0,1 - 2*Math.abs(p - 0.5));
+}
+
+/* ---------------- ADVERSARIAL ---------------- */
+
+function variants(url){
+return [
+url+"-login",
+"secure-"+url,
+url+"/reset-password",
+url.replace(".","-secure."),
+url+"-bank-update",
+url+"/verify-session"
+];
+}
+
+function adversarial(url){
+
+let base = score(url);
+let list = variants(url);
+
+let data=[];
+let worst=base;
+
+for(let v of list){
+let s = score(v);
+data.push({score:s});
+if(s>worst) worst=s;
+}
+
+draw(data);
+
+return {base,worst,data};
+}
+
+/* ---------------- GRAPH ---------------- */
+
+function draw(data){
+
+let c=document.getElementById("graph");
+let ctx=c.getContext("2d");
+
+ctx.clearRect(0,0,c.width,c.height);
+
+let bw=c.width/data.length;
+
+for(let i=0;i<data.length;i++){
+
+let v=data[i].score;
+let h=v*c.height;
+
+ctx.fillStyle=
+v<0.3?"#2ecc71":
+v<0.6?"#f39c12":
+"#e74c3c";
+
+ctx.fillRect(i*bw,c.height-h,bw-5,h);
+}
+
+}
+
+/* ---------------- MAIN ---------------- */
+
+function run(){
+
+let url=document.getElementById("url").value;
+let f=features(url);
+
+let p=score(url);
+let conf=confidence(p);
+
+let adv=adversarial(url);
+
+let scorePct=Math.round(p*100);
+
+document.getElementById("fill").style.width=scorePct+"%";
+document.getElementById("fill").style.background=
+scorePct<30?"green":scorePct<60?"orange":"red";
+
+document.getElementById("out").innerHTML=`
+
+<b>Security Report</b><br><br>
+
+Risk Score: ${scorePct}/100<br>
+Confidence: ${(conf*100).toFixed(1)}%<br><br>
+
+<b>Explanation:</b><br>
+${explain(f).map(x=>"• "+x).join("<br>")}<br><br>
+
+<b>Adversarial Analysis:</b><br>
+Base Risk: ${(adv.base*100).toFixed(1)}%<br>
+Worst Case: ${(adv.worst*100).toFixed(1)}%
+
+`;
+
+}
+
+</script>
+
+</body>
+</html>
