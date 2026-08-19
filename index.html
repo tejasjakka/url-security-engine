@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>URL Security Intelligence Engine</title>
+<style>
+:root{
+  --bg:#0b0e14; --panel:#131722; --panel-2:#0d1119; --border:#232b3d;
+  --text:#e6e9f0; --muted:#8b93a7;
+  --safe:#2ecc71; --warn:#f39c12; --danger:#e74c3c; --accent:#4f8cff;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  min-height:100vh;display:flex;justify-content:center;padding:32px 16px}
+.app{width:100%;max-width:880px}
+
+header{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.logo{display:grid;place-items:center;width:40px;height:40px;
+  background:var(--panel);border:1px solid var(--border);border-radius:10px}
+header h1{font-size:18px;font-weight:650;letter-spacing:.2px}
+header .sub{font-size:12px;color:var(--muted);margin-top:2px}
+.version{margin-left:auto;font-size:11px;color:var(--muted);
+  border:1px solid var(--border);border-radius:999px;padding:4px 10px}
+
+.input-bar{display:flex;gap:10px}
+.input-bar input{flex:1;padding:13px 14px;font-size:14px;font-family:var(--mono);
+  background:var(--panel);border:1px solid var(--border);border-radius:10px;
+  color:var(--text);outline:none;transition:border-color .15s}
+.input-bar input:focus{border-color:var(--accent)}
+.input-bar input.invalid{border-color:var(--danger);animation:shake .25s}
+.input-bar button{padding:0 22px;font-size:14px;font-weight:650;color:#fff;
+  background:var(--accent);border:none;border-radius:10px;cursor:pointer}
+.input-bar button:hover{filter:brightness(1.12)}
+@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+
+.examples{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.ex-label{font-size:11px;color:var(--muted)}
+.ex-chip{font-size:11.5px;font-family:var(--mono);color:var(--text);
+  background:var(--panel);border:1px solid var(--border);border-radius:999px;
+  padding:5px 12px;cursor:pointer;transition:border-color .15s}
+.ex-chip:hover{border-color:var(--accent)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px}
+.ex-chip.safe .dot{background:var(--safe)}
+.ex-chip.suspicious .dot{background:var(--warn)}
+.ex-chip.danger .dot{background:var(--danger)}
+.hint{font-size:11px;color:var(--muted);margin:8px 2px 0}
+
+.report{margin-top:18px;display:flex;flex-direction:column;gap:14px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px}
+.panel h2{font-size:11px;font-weight:700;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--muted);margin-bottom:14px}
+
+.hero{display:grid;grid-template-columns:220px 1fr;gap:20px;align-items:center}
+.gauge-wrap{text-align:center}
+.gauge{width:100%;max-width:220px}
+.gauge-track,.gauge-fill{fill:none;stroke-width:14;stroke-linecap:round}
+.gauge-track{stroke:var(--border)}
+.gauge-fill{stroke:var(--safe);stroke-dasharray:100;stroke-dashoffset:100;
+  transition:stroke-dashoffset .6s ease,stroke .3s}
+.gauge-score{font-size:34px;font-weight:750;fill:var(--text);text-anchor:middle}
+.gauge-label{font-size:9px;letter-spacing:.15em;fill:var(--muted);text-anchor:middle}
+.legend{font-size:10px;color:var(--muted);margin-top:6px}
+
+.verdict-badge{display:inline-block;font-size:15px;font-weight:750;
+  letter-spacing:.06em;padding:7px 16px;border-radius:999px;margin-bottom:12px}
+.verdict-badge.safe{background:rgba(46,204,113,.14);color:var(--safe)}
+.verdict-badge.suspicious{background:rgba(243,156,18,.14);color:var(--warn)}
+.verdict-badge.danger{background:rgba(231,76,60,.14);color:var(--danger)}
+.summary{font-size:13.5px;line-height:1.55;margin-bottom:14px}
+.flip-hint{font-size:12px;color:var(--muted);margin-bottom:14px}
+.conf-row{display:flex;justify-content:space-between;font-size:11px;
+  color:var(--muted);margin-bottom:6px}
+.conf-bar{height:8px;background:var(--panel-2);border:1px solid var(--border);
+  border-radius:99px;overflow:hidden}
+.conf-fill{height:100%;width:0%;background:var(--accent);border-radius:99px;
+  transition:width .6s ease}
+
+.signal-row{display:grid;grid-template-columns:1fr auto;gap:6px 14px;
+  align-items:center;padding:10px 2px;border-bottom:1px solid var(--border)}
+.signal-row:last-child{border-bottom:none}
+.signal-name{font-size:13.5px;font-weight:600}
+.signal-detail{font-size:12px;color:var(--muted);font-family:var(--mono);
+  word-break:break-all}
+.signal-row.none .signal-name{color:var(--muted);font-weight:400}
+.chip{font-size:12px;font-weight:700;font-family:var(--mono);
+  padding:3px 10px;border-radius:999px;white-space:nowrap}
+.chip.safe{background:rgba(46,204,113,.13);color:var(--safe)}
+.chip.warn{background:rgba(243,156,18,.13);color:var(--warn)}
+.chip.danger{background:rgba(231,76,60,.13);color:var(--danger)}
+
+.adv-stats{display:flex;gap:26px;font-size:12px;color:var(--muted);margin-bottom:12px}
+.adv-stats b{color:var(--text);font-family:var(--mono);font-size:13px}
+canvas.adv-chart{Width:100%;height:190px;background:var(--panel-2);
+  border:1px solid var(--border);border-radius:10px}
+
+.anatomy-grid{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;
+  font-size:12.5px;align-items:baseline}
+.anatomy-grid .k{color:var(--muted);font-size:11px;text-transform:uppercase;
+  letter-spacing:.08em}
+.anatomy-grid .v{font-family:var(--mono);word-break:break-all}
+
+footer{margin-top:22px;font-size:11px;color:var(--muted);
+  line-height:1.6;text-align:center}
+
+@media (max-width:680px){
+  .hero{grid-template-columns:1fr;justify-items:center;text-align:center}
+  .input-bar{flex-direction:column}
+  .input-bar button{padding:12px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<!-- END OF PART 1 -->
+<body>
+<div class="app">
+
+  <header>
+    <div class="logo">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"
+           stroke="#4f8cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        <path d="M9 12l2 2 4-4"/>
+      </svg>
+    </div>
+    <div>
+      <h1>URL Security Intelligence Engine</h1>
+      <div class="sub">Heuristic phishing &amp; malware URL analysis — 100% client-side</div>
+    </div>
+    <span class="version">v2.0 · additive model</span>
+  </header>
+
+  <div class="input-bar">
+    <input id="urlInput" type="text" spellcheck="false" autocomplete="off"
+           placeholder="Paste a URL to analyze — e.g. http://secure-paypal.verify-account.xyz/reset">
+    <button id="analyzeBtn">Analyze</button>
+  </div>
+
+  <div class="examples">
+    <span class="ex-label">Try:</span>
+    <button class="ex-chip safe" data-url="https://github.com">
+      <span class="dot"></span>Safe</button>
+    <button class="ex-chip suspicious" data-url="http://g00gle.com">
+      <span class="dot"></span>Suspicious</button>
+    <button class="ex-chip danger" data-url="http://secure-paypal.verify-account.login-update.xyz/reset/password">
+      <span class="dot"></span>High Risk</button>
+  </div>
+  <p class="hint">Console: run <b>Engine.test()</b> for the 10-case self-test suite, or <b>Engine.score("http://any.url")</b> for raw output.</p>
+
+  <main id="report" class="report" hidden>
+
+    <section class="panel hero">
+      <div class="gauge-wrap">
+        <svg class="gauge" viewBox="0 0 200 112">
+          <path class="gauge-track" d="M 20 100 A 80 80 0 0 1 180 100" pathLength="100"/>
+          <path class="gauge-fill" id="gaugeArc" d="M 20 100 A 80 80 0 0 1 180 100" pathLength="100"/>
+          <text class="gauge-score" id="gaugeScore" x="100" y="86">0</text>
+          <text class="gauge-label" x="100" y="106">RISK SCORE / 100</text>
+        </svg>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="verdict-col">
+        <span class="verdict-badge safe" id="verdictBadge">—</span>
+        <p class="summary" id="summaryLine"></p>
+        <p class="flip-hint" id="flipHint"></p>
+        <div class="conf-row">
+          <span>Verdict confidence <span id="confNote">(distance from decision boundary)</span></span>
+          <span id="confValue">0%</span>
+        </div>
+        <div class="conf-bar"><div class="conf-fill" id="confFill"></div></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Detected Signals</h2>
+      <div id="signalsList"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Adversarial Robustness — attacker mutations</h2>
+      <div class="adv-stats">
+        <span>Base score <b id="advBase">0</b></span>
+        <span>Worst mutation <b id="advWorst">0</b></span>
+        <span>Fragility index <b id="advFragility">0%</b></span>
+      </div>
+      <canvas id="advCanvas" class="adv-chart"></canvas>
+    </section>
+
+    <section class="panel">
+      <h2>URL Anatomy</h2>
+      <div class="anatomy-grid" id="anatomyGrid"></div>
+    </section>
+
+  </main>
+
+  <footer>
+    Heuristic client-side analysis only — no network requests are made and no blocklist is consulted.
+    A low score is not a guarantee of safety. When in doubt, don't click.
+  </footer>
+
+</div>
+
+<script>
+"use strict";
+
+/* ================= CONFIG ================= */
+
+const THRESHOLDS = { safe: 30, suspicious: 60 };
+
+const BAND_STYLE = {
+  safe:       { label: "SAFE",        color: "#2ecc71" },
+  suspicious: { label: "SUSPICIOUS",  color: "#f39c12" },
+  danger:     { label: "HIGH RISK",   color: "#e74c3c" }
+};
+
+function bandFor(score){
+  if (score < THRESHOLDS.safe) return "safe";
+  if (score < THRESHOLDS.suspicious) return "suspicious";
+  return "danger";
+}
+
+/* END OF PART 2 */
+/* ================= INTELLIGENCE LISTS ================= */
+
+const BRANDS = [
+  { name: "paypal",     domain: "paypal.com" },
+  { name: "google",     domain: "google.com" },
+  { name: "microsoft",  domain: "microsoft.com" },
+  { name: "apple",      domain: "apple.com" },
+  { name: "amazon",     domain: "amazon.com" },
+  { name: "netflix",    domain: "netflix.com" },
+  { name: "facebook",   domain: "facebook.com" },
+  { name: "instagram",  domain: "instagram.com" },
+  { name: "whatsapp",   domain: "whatsapp.com" },
+  { name: "binance",    domain: "binance.com" },
+  { name: "coinbase",   domain: "coinbase.com" },
+  { name: "chase",      domain: "chase.com" },
+  { name: "wellsfargo", domain: "wellsfargo.com" },
+  { name: "linkedin",   domain: "linkedin.com" },
+  { name: "dropbox",    domain: "dropbox.com" },
+  { name: "adobe",      domain: "adobe.com" },
+  { name: "icloud",     domain: "icloud.com" },
+  { name: "steam",      domain: "steampowered.com" }
+];
+
+/* Trust = exact host or true subdomain only. Kills the old
+   "google.com.evil.tk" and "google.com@evil.com" bypasses. */
+const TRUSTED = [
+  "github.com", "wikipedia.org", "youtube.com", "stackoverflow.com",
+  "reddit.com", "mozilla.org", "cloudflare.com", "openai.com",
+  "googleapis.com", "gstatic.com", "amazonaws.com", "githubusercontent.com",
+  "microsoftonline.com", "live.com", "bing.com", "x.com", "twitter.com"
+].concat(BRANDS.map(function(b){ return b.domain; }));
+
+const RISKY_TLDS = ["zip", "mov", "tk", "ml", "ga", "cf", "gq", "top", "xyz",
+  "click", "link", "work", "cam", "quest", "bond", "icu", "monster", "download",
+  "loan", "win", "bid", "racing", "review", "date", "faith", "accountant"];
+
+const SHORTENERS = ["bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly",
+  "is.gd", "buff.ly", "cutt.ly", "rb.gy", "shorturl.at", "tiny.cc"];
+
+const KW_HOST = ["login", "signin", "verify", "account", "secure", "update",
+  "confirm", "billing", "support", "wallet", "auth", "password", "bank",
+  "suspended", "unlock", "recover", "alert"];
+
+const KW_PATH = ["login", "signin", "verify", "account", "password", "reset",
+  "confirm", "update", "billing", "wallet", "bank", "auth", "session",
+  "secure", "recover", "unlock"];
+
+const KW_MALWARE = ["virus", "trojan", "crack", "keygen", "payload", "inject",
+  "hack", "exploit", "ransomware", "malware", "spyware", "botnet", "phish"];
+
+const EXE_EXT = /\.(exe|bat|scr|ps1|vbs|msi|apk|jar|cmd|dll)([?#]|$)/i;
+
+/* ================= MATH HELPERS ================= */
+
+/* Levenshtein edit distance, early-bail when lengths differ by >2 */
+function lev(a, b){
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const m = a.length, n = b.length;
+  const dp = [];
+  for (let i = 0; i <= m; i++){
+    dp.push(new Array(n + 1).fill(0));
+    dp[i][0] = i;
+  }
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++){
+    for (let j = 1; j <= n; j++){
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+}
+
+/* Shannon entropy — DGA-generated domains score high */
+function shannon(s){
+  if (!s.length) return 0;
+  const f = {};
+  for (const c of s) f[c] = (f[c] || 0) + 1;
+  let h = 0;
+  for (const k in f){
+    const p = f[k] / s.length;
+    h -= p * Math.log2(p);
+  }
+  return h;
+}
+
+/* ================= HARDENED PARSER =================
+   Defeats: missing scheme, @-wrap (URL API puts the real host after @),
+   trailing dots (google.com. bypass), case tricks, www-prefix.        */
+
+function parseUrl(raw){
+  let s = String(raw).trim();
+  if (!s) return { ok: false };
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(s)) s = "http://" + s;
+
+  let u;
+  try { u = new URL(s); } catch (e) { return { ok: false }; }
+  if (!u.hostname) return { ok: false };
+
+  const displayHost = u.hostname.toLowerCase().replace(/\.$/, "");
+  let host = displayHost;
+  if (host.indexOf("www.") === 0) host = host.slice(4);
+
+  const labels      = host.split(".");
+  const tld         = labels[labels.length - 1] || "";
+  const registrable = labels.slice(-2).join(".");
+  const regLabel    = labels.length >= 2 ? labels[labels.length - 2] : labels[0];
+  const authority   = s.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, "").split(/[/?#]/)[0];
+
+  return {
+    ok: true,
+    scheme: u.protocol.replace(":", ""),
+    host: host,
+    displayHost: displayHost,
+    labels: labels,
+    tld: tld,
+    registrable: registrable,
+    regLabel: regLabel,
+    path: u.pathname || "/",
+    query: u.search || "",
+    username: decodeURIComponent(u.username || "").toLowerCase(),
+    hasAt: authority.indexOf("@") !== -1,
+    authority: authority,
+    full: u.href
+  };
+}
+
+function trustedMatch(host){
+  for (const d of TRUSTED){
+    if (host === d || host.endsWith("." + d)) return d;
+  }
+  return null;
+}
+
+function typosquatOf(c){
+  if (c.regLabel.length < 4) return null;
+  for (const b of BRANDS){
+    if (c.regLabel === b.name) return null;
+    const d = lev(c.regLabel, b.name);
+    if (d === 1 || (d === 2 && b.name.length >= 6)) return b;
+  }
+  return null;
+}
+
+/* END OF PART 3 */
+/* ================= FEATURE REGISTRY =================
+   Each signal: id, name, points (number or fn), test(ctx), detail(ctx).
+   Add new signals by appending one object — nothing else to change.   */
+
+const FEATURES = [
+
+  { id: "brandSpoof", name: "Brand impersonation", points: 24,
+    test: function(c){
+      return BRANDS.some(function(b){
+        const mentioned = c.host.indexOf(b.name) !== -1 || c.username.indexOf(b.name) !== -1;
+        const official  = c.host === b.domain || c.host.endsWith("." + b.domain);
+        return mentioned && !official;
+      });
+    },
+    detail: function(c){
+      const b = BRANDS.find(function(b){
+        const mentioned = c.host.indexOf(b.name) !== -1 || c.username.indexOf(b.name) !== -1;
+        const official  = c.host === b.domain || c.host.endsWith("." + b.domain);
+        return mentioned && !official;
+      });
+      return "'" + b.name + "' appears inside an unrelated domain (" + c.registrable + ")";
+    }},
+
+  { id: "typosquat", name: "Typosquat / lookalike domain", points: 26,
+    test: function(c){ return !!typosquatOf(c); },
+    detail: function(c){
+      const b = typosquatOf(c);
+      return "'" + c.regLabel + "' is " + lev(c.regLabel, b.name) + " edit(s) from '" + b.name + "'";
+    }},
+
+  { id: "punycode", name: "Punycode / homoglyph encoding", points: 20,
+    test: function(c){ return c.host.indexOf("xn--") !== -1; },
+    detail: function(c){
+      return "Internationalized domain (" + c.host + ") can disguise lookalike characters";
+    }},
+
+  { id: "ipHost", name: "Raw IP address as host", points: 20,
+    test: function(c){ return /^\d{1,3}(\.\d{1,3}){3}$/.test(c.host); },
+    detail: function(c){
+      return "Legitimate services rarely link directly to " + c.host;
+    }},
+
+  { id: "atWrap", name: "Credential @-wrapping", points: 18,
+    test: function(c){ return c.hasAt; },
+    detail: function(c){
+      return "Everything before '@' is ignored — the real destination is " + c.host;
+    }},
+
+  { id: "malwareKw", name: "Malware-related keyword", points: 18,
+    test: function(c){
+      const hay = (c.host + c.path).toLowerCase();
+      return KW_MALWARE.some(function(k){ return hay.indexOf(k) !== -1; });
+    },
+    detail: function(c){
+      const hay = (c.host + c.path).toLowerCase();
+      const k = KW_MALWARE.find(function(k){ return hay.indexOf(k) !== -1; });
+      return "Contains '" + k + "'";
+    }},
+
+  { id: "exeExt", name: "Executable file in path", points: 15,
+    test: function(c){ return EXE_EXT.test(c.path); },
+    detail: function(c){
+      return "Direct download: " + c.path.split("/").pop();
+    }},
+
+  { id: "entropy", name: "High-entropy hostname (DGA-like)", points: 12,
+    test: function(c){
+      return c.regLabel.length >= 12 && shannon(c.regLabel) >= 3.5 &&
+             /[a-z]/.test(c.regLabel) && /\d/.test(c.regLabel);
+    },
+    detail: function(c){
+      return "'" + c.regLabel + "' looks machine-generated (entropy " + shannon(c.regLabel).toFixed(2) + ")";
+    }},
+
+  { id: "subDepth", name: "Deep subdomain nesting",
+    points: function(c){ return Math.min(12, (c.labels.length - 2) * 6); },
+    test: function(c){ return c.labels.length >= 3; },
+    detail: function(c){
+      return c.labels.length + " levels deep: " + c.host;
+    }},
+
+  { id: "kwHost", name: "Credential keywords in hostname", points: 10,
+    test: function(c){
+      return KW_HOST.some(function(k){
+        return c.host.indexOf(k) !== -1 || c.username.indexOf(k) !== -1;
+      });
+    },
+    detail: function(c){
+      const k = KW_HOST.find(function(k){
+        return c.host.indexOf(k) !== -1 || c.username.indexOf(k) !== -1;
+      });
+      return "'" + k + "' in hostname";
+    }},
+
+  { id: "tldRisk", name: "High-risk TLD", points: 10,
+    test: function(c){ return RISKY_TLDS.indexOf(c.tld) !== -1; },
+    detail: function(c){
+      return "." + c.tld + " is heavily abused for phishing and disposable sites";
+    }},
+
+  { id: "kwPath", name: "Credential keywords in path", points: 8,
+    test: function(c){
+      const hay = (c.path + c.query).toLowerCase();
+      return KW_PATH.some(function(k){ return hay.indexOf(k) !== -1; });
+    },
+    detail: function(c){
+      const hay = (c.path + c.query).toLowerCase();
+      const k = KW_PATH.find(function(k){ return hay.indexOf(k) !== -1; });
+      return "'" + k + "' in " + c.path;
+    }},
+
+  { id: "shortener", name: "URL shortener (hides destination)", points: 8,
+    test: function(c){
+      return SHORTENERS.some(function(s){
+        return c.host === s || c.host.endsWith("." + s);
+      });
+    },
+    detail: function(c){
+      return c.host + " redirects to an unknown destination";
+    }},
+
+  { id: "hyphenHost", name: "Hyphenated lookalike host", points: 6,
+    test: function(c){ return (c.host.match(/-/g) || []).length >= 2; },
+    detail: function(c){
+      return (c.host.match(/-/g) || []).length + " hyphens — classic lookalike pattern";
+    }},
+
+  { id: "encoded", name: "Encoded characters in address", points: 6,
+    test: function(c){ return /%[0-9a-f]{2}/i.test(c.authority); },
+    detail: function(){
+      return "Percent-encoding in the authority section can obscure the real host";
+    }},
+
+  { id: "digitHost", name: "Digits inside hostname", points: 5,
+    test: function(c){ return /\d/.test(c.regLabel); },
+    detail: function(c){
+      return "'" + c.regLabel + "' mixes digits into the domain name";
+    }},
+
+  { id: "longUrl", name: "Unusually long URL", points: 5,
+    test: function(c){ return c.full.length > 75; },
+    detail: function(c){
+      return c.full.length + " characters — length is often used to hide the true domain";
+    }},
+
+  { id: "manyParams", name: "Excessive query parameters", points: 4,
+    test: function(c){ return (c.query.match(/&/g) || []).length >= 3; },
+    detail: function(c){
+      return ((c.query.match(/&/g) || []).length + 1) + " parameters — token / tracking smuggling";
+    }},
+
+  { id: "http", name: "No TLS encryption", points: 4,
+    test: function(c){ return c.scheme === "http"; },
+    detail: function(){
+      return "Plain HTTP — credentials are sent unencrypted";
+    }}
+];
+
+/* ================= SCORING =================
+   Additive model: every point maps to a named, explained signal.
+   Capped at 100. Trusted domains short-circuit. */
+
+function scoreUrl(raw){
+  const p = parseUrl(raw);
+  if (!p.ok) return { ok: false };
+
+  const trust = trustedMatch(p.host);
+  if (trust){
+    return {
+      ok: true, parsed: p, trusted: true, trustMatch: trust, score: 5,
+      signals: [{
+        name: "Verified trusted domain",
+        detail: p.displayHost + " is " + trust + " or an official subdomain of it",
+        points: 0, severity: "safe"
+      }]
+    };
+  }
+
+  const signals = [];
+  let score = 0;
+  for (const f of FEATURES){
+    if (f.test(p)){
+      const pts = typeof f.points === "function" ? f.points(p) : f.points;
+      score += pts;
+      signals.push({
+        name: f.name,
+        detail: f.detail(p),
+        points: pts,
+        severity: pts >= 15 ? "danger" : pts >= 6 ? "warn" : "safe"
+      });
+    }
+  }
+  signals.sort(function(a, b){ return b.points - a.points; });
+  return { ok: true, parsed: p, trusted: false, score: Math.min(100, score), signals: signals };
+}
+
+/* END OF PART 4 */
+/* ================= CONFIDENCE =================
+   Honest for a banded classifier: confidence = distance from the
+   nearest decision boundary. A score sitting on 30 or 60 is a
+   coin-flip; a score far from both is a stable verdict.          */
+
+function confidenceOf(score, trusted){
+  if (trusted) return 95;
+  const d = Math.min(Math.abs(score - THRESHOLDS.safe),
+                     Math.abs(score - THRESHOLDS.suspicious));
+  return Math.round(30 + Math.min(d, 30) / 30 * 70);
+}
+
+/* ================= ADVERSARIAL =================
+   Real attacker moves, each re-scored by the same engine.        */
+
+function homoglyph(host){
+  const map = { o: "0", l: "1", e: "3", a: "4", s: "5", i: "1" };
+  const chars = ["o", "l", "e", "a", "s", "i"];
+  for (const ch of chars){
+    const i = host.indexOf(ch);
+    if (i > -1) return host.slice(0, i) + map[ch] + host.slice(i + 1);
+  }
+  return "secure-" + host;
+}
+
+function swapTld(host){
+  const i = host.lastIndexOf(".");
+  if (i < 0) return host + ".zip";
+  const cur = host.slice(i + 1);
+  return host.slice(0, i) + "." + (cur === "zip" ? "tk" : "zip");
+}
+
+function adversarial(raw, p, baseScore){
+  const base = p.scheme + "://" + p.displayHost + p.path + p.query;
+  const noSlash = base.replace(/\/$/, "");
+  const muts = [
+    { label: "base",       url: base },
+    { label: "homoglyph",  url: p.scheme + "://" + homoglyph(p.displayHost) + p.path + p.query },
+    { label: "tld-swap",   url: p.scheme + "://" + swapTld(p.displayHost) + p.path + p.query },
+    { label: "subdomain",  url: p.scheme + "://secure-login." + p.displayHost + p.path + p.query },
+    { label: "at-wrap",    url: "https://google.com@" + p.displayHost + p.path + p.query },
+    { label: "path-stuff", url: noSlash + "/login/verify/account" }
+  ];
+
+  const mutations = muts.map(function(m){
+    const r = scoreUrl(m.url);
+    return { label: m.label, score: r.ok ? r.score : baseScore };
+  });
+
+  const deltas = mutations
+    .filter(function(m){ return m.label !== "base"; })
+    .map(function(m){ return Math.abs(m.score - baseScore); });
+  const fragility = Math.round(deltas.reduce(function(a, b){ return a + b; }, 0) / deltas.length);
+  const worst = Math.max.apply(null, mutations.map(function(m){ return m.score; }));
+
+  return { base: baseScore, worst: worst, fragility: fragility, mutations: mutations };
+}
+
+/* ================= EXPLANATION BUILDERS ================= */
+
+function buildSummary(r){
+  if (r.trusted)
+    return "Hostname exactly matches the trusted domain " + r.trustMatch +
+           " (or an official subdomain). Heuristic signals are bypassed — but check the" +
+           " adversarial panel: a one-character change destroys this trust.";
+  if (!r.signals.length)
+    return "No suspicious signals detected across lexical, structural, entropy, and" +
+           " reputation checks. This is a heuristic scan — not a guarantee of safety.";
+  const top = r.signals.slice(0, 2)
+    .map(function(s){ return s.name.toLowerCase() + " (+" + s.points + ")"; })
+    .join(", ");
+  return r.signals.length + " suspicious signal" + (r.signals.length > 1 ? "s" : "") +
+         " detected. Strongest: " + top + ".";
+}
+
+/* Counterfactual: which single change flips the verdict? */
+function buildFlipHint(r){
+  if (r.trusted || !r.signals.length) return null;
+  const band = bandFor(r.score);
+  for (const s of r.signals){
+    const without = r.score - s.points;
+    if (bandFor(without) !== band){
+      return "Removing the '" + s.name + "' signal alone would drop this URL to " +
+             BAND_STYLE[bandFor(without)].label + " (" + without + "/100).";
+    }
+  }
+  if (band !== "danger"){
+    const next = band === "safe" ? THRESHOLDS.safe : THRESHOLDS.suspicious;
+    return "Only " + (next - r.score) + " more points of evidence would escalate this URL to " +
+           BAND_STYLE[bandFor(next)].label + ".";
+  }
+  return null;
+}
+
+/* ================= REPORT ASSEMBLY ================= */
+
+function buildReport(raw){
+  const r = scoreUrl(raw);
+  if (!r.ok) return null;
+
+  const band = bandFor(r.score);
+  const adv = adversarial(raw, r.parsed, r.score);
+
+  return {
+    url: raw,
+    parsed: { ok: true, host: r.parsed.displayHost, tld: r.parsed.tld,
+              path: r.parsed.path, query: r.parsed.query },
+    score: r.score,
+    band: band,
+    verdict: r.trusted ? "TRUSTED DOMAIN" : BAND_STYLE[band].label,
+    confidence: confidenceOf(r.score, r.trusted),
+    summary: buildSummary(r),
+    flipHint: buildFlipHint(r),
+    signals: r.signals,
+    adversarial: adv
+  };
+}
+
+/* ================= UI LAYER =================
+   Pure rendering. Everything attacker-controlled goes through
+   textContent, never innerHTML. */
+
+function $(id){ return document.getElementById(id); }
+
+function clearEl(el){
+  while (el.firstChild) el.removeChild(el.firstChild);
+}
+
+const UI = {
+
+  render: function(r){
+    $("report").hidden = false;
+    this.gauge(r);
+    this.verdict(r);
+    this.signals(r.signals);
+    this.adversarial(r.adversarial);
+    this.anatomy(r.parsed);
+    $("report").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  },
+
+  gauge: function(r){
+    const style = BAND_STYLE[r.band];
+    const arc = $("gaugeArc");
+    arc.style.strokeDashoffset = 100 - r.score;
+    arc.style.stroke = style.color;
+    const t = $("gaugeScore");
+    t.textContent = r.score;
+    t.style.fill = style.color;
+    $("legend").textContent =
+      "0–" + (THRESHOLDS.safe - 1) + " Safe · " +
+      THRESHOLDS.safe + "–" + (THRESHOLDS.suspicious - 1) + " Suspicious · " +
+      THRESHOLDS.suspicious + "+ High Risk";
+  },
+
+  verdict: function(r){
+    const b = $("verdictBadge");
+    b.textContent = r.verdict;
+    b.className = "verdict-badge " + r.band;
+    $("summaryLine").textContent = r.summary;
+    const fh = $("flipHint");
+    if (r.flipHint){
+      fh.textContent = "⚡ " + r.flipHint;
+      fh.style.display = "";
+    } else {
+      fh.style.display = "none";
+    }
+    $("confValue").textContent = r.confidence + "%";
+    $("confFill").style.width = r.confidence + "%";
+  },
+
+  signals: function(list){
+    const box = $("signalsList");
+    clearEl(box);
+    if (!list.length){
+      const row = document.createElement("div");
+      row.className = "signal-row none";
+      const n = document.createElement("span");
+      n.className = "signal-name";
+      n.textContent = "No suspicious signals detected";
+      row.appendChild(n);
+      box.appendChild(row);
+      return;
+    }
+    for (const s of list){
+      const row = document.createElement("div");
+      row.className = "signal-row";
+      const left = document.createElement("div");
+      const name = document.createElement("div");
+      name.className = "signal-name";
+      name.textContent = s.name;
+      const detail = document.createElement("div");
+      detail.className = "signal-detail";
+      detail.textContent = s.detail;
+      left.appendChild(name);
+      left.appendChild(detail);
+      const chip = document.createElement("span");
+      chip.className = "chip " + s.severity;
+      chip.textContent = s.points > 0 ? "+" + s.points : "✓";
+      row.appendChild(left);
+      row.appendChild(chip);
+      box.appendChild(row);
+    }
+  },
+
+  adversarial: function(a){
+    $("advBase").textContent = a.base;
+    $("advWorst").textContent = a.worst;
+    $("advFragility").textContent = a.fragility + "%";
+    this.drawChart($("advCanvas"), a);
+  },
+
+  drawChart: function(canvas, a){
+    const dpr = window.devicePixelRatio || 1;
+    const W = canvas.clientWidth || 600;
+    const H = canvas.clientHeight || 190;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, W, H);
+
+    const padL = 10, padR = 10, padT = 22, padB = 26;
+    const plotH = H - padT - padB;
+    const n = a.mutations.length;
+    const bw = (W - padL - padR) / n;
+    const css = getComputedStyle(document.documentElement);
+    const col = {
+      safe:   css.getPropertyValue("--safe").trim()   || "#2ecc71",
+      warn:   css.getPropertyValue("--warn").trim()   || "#f39c12",
+      danger: css.getPropertyValue("--danger").trim() || "#e74c3c"
+    };
+    function colFor(s){
+      if (s < THRESHOLDS.safe) return col.safe;
+      if (s < THRESHOLDS.suspicious) return col.warn;
+      return col.danger;
+    }
+
+    /* dashed baseline = original URL score */
+    const baseY = padT + plotH * (1 - a.base / 100);
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = "#8b93a7";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padL, baseY);
+    ctx.lineTo(W - padR, baseY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    a.mutations.forEach(function(m, i){
+      const h = plotH * (m.score / 100);
+      const x = padL + i * bw + bw * 0.18;
+      const w = bw * 0.64;
+      const y = padT + plotH - h;
+      ctx.fillStyle = colFor(m.score);
+      if (ctx.roundRect){
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, Math.max(h, 1), [4, 4, 0, 0]);
+        ctx.fill();
+      } else {
+        ctx.fillRect(x, y, w, Math.max(h, 1));
+      }
+      ctx.fillStyle = "#e6e9f0";
+      ctx.font = "600 11px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(String(m.score), x + w / 2, y - 6);
+      ctx.fillStyle = "#8b93a7";
+      ctx.font = "10px ui-monospace, monospace";
+      ctx.fillText(m.label, x + w / 2, H - 9);
+    });
+  },
+
+  anatomy: function(p){
+    const g = $("anatomyGrid");
+    clearEl(g);
+    const rows = [["Host", p.host], ["TLD", p.tld || "—"],
+                  ["Path", p.path || "/"], ["Query", p.query || "—"]];
+    for (const pair of rows){
+      const kk = document.createElement("span");
+      kk.className = "k";
+      kk.textContent = pair[0];
+      const vv = document.createElement("span");
+      vv.className = "v";
+      vv.textContent = pair[1];
+      g.appendChild(kk);
+      g.appendChild(vv);
+    }
+  }
+};
+
+/* ================= WIRING ================= */
+
+function analyze(url){
+  const report = buildReport(url);
+  if (!report){
+    $("urlInput").classList.add("invalid");
+    setTimeout(function(){ $("urlInput").classList.remove("invalid"); }, 300);
+    return;
+  }
+  UI.render(report);
+}
+
+$("analyzeBtn").addEventListener("click", function(){
+  const v = $("urlInput").value.trim();
+  if (!v){
+    $("urlInput").classList.add("invalid");
+    setTimeout(function(){ $("urlInput").classList.remove("invalid"); }, 300);
+    return;
+  }
+  analyze(v);
+});
+
+$("urlInput").addEventListener("keydown", function(e){
+  if (e.key === "Enter") $("analyzeBtn").click();
+});
+
+document.querySelectorAll(".ex-chip").forEach(function(chip){
+  chip.addEventListener("click", function(){
+    $("urlInput").value = chip.dataset.url;
+    analyze(chip.dataset.url);
+  });
+});
+
+/* ================= SELF-TESTS =================
+   Open the browser console and run:  Engine.test()               */
+
+window.Engine = {
+  score: scoreUrl,
+  report: buildReport,
+  test: function(){
+    const cases = [
+      ["https://github.com",               ["safe"]],
+      ["https://example.com",              ["safe"]],
+      ["https://google.com.evil.tk/login", ["suspicious", "danger"]],
+      ["https://google.com@evil.com",      ["suspicious", "danger"]],
+      ["http://g00gle.com",                ["suspicious", "danger"]],
+      ["http://45.155.2.1/payload.exe",    ["suspicious", "danger"]],
+      ["http://free-robux-hack.xyz",       ["suspicious", "danger"]],
+      ["http://secure-paypal.verify-account.login-update.xyz/reset/password", ["danger"]],
+      ["https://github.com/login",         ["safe"]],
+      ["http://xj4kq9pz2mw7.net",          ["safe", "suspicious"]]
+    ];
+    let pass = 0;
+    for (const tc of cases){
+      const url = tc[0], expected = tc[1];
+      const r = scoreUrl(url);
+      const band = r.ok ? bandFor(r.score) : "invalid";
+      const ok = expected.indexOf(band) !== -1;
+      if (ok) pass++;
+      console.log((ok ? "✅" : "❌") + " " + url +
+                  "  →  " + r.score + "/100 (" + band + "), expected: " + expected.join(" or "));
+    }
+    console.log(pass + "/" + cases.length + " tests passed");
+    return pass === cases.length;
+  }
+};
+
+/* Auto-run the first example so the page opens with a live report */
+document.querySelector(".ex-chip.safe").click();
+
+/* END OF PART 5 */
+</script>
+</body>
+</html>
